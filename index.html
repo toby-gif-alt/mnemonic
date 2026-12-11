@@ -387,6 +387,7 @@ let roundNumber = 1;
 let selectedAnswer = null;
 let answerConfirmed = false;
 let selectedSound = "sine";
+let currentOctave = 4;
 let audioContext = null;
 let activeToneNodes = [];
 
@@ -453,6 +454,11 @@ function nextMnemonic() {
     return current;
 }
 
+function chooseRandomOctave() {
+    // Keep each trial in a randomly selected octave from 3 to 5.
+    currentOctave = 3 + Math.floor(Math.random() * 3);
+}
+
 function updateStats() {
     progressDisplay.textContent = completed.length + " / 12 this round";
     roundDisplay.textContent = "Round " + roundNumber;
@@ -483,7 +489,8 @@ function stopAudio() {
 async function playPitch(note) {
     stopAudio();
 
-    const frequency = NOTE_FREQUENCIES[note];
+    // NOTE_FREQUENCIES are octave 4; transpose the trial pitch into octave 3, 4, or 5.
+    const frequency = NOTE_FREQUENCIES[note] * Math.pow(2, currentOctave - 4);
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
 
     if (!frequency || !AudioContextClass) {
@@ -550,6 +557,7 @@ function playFile(item, onEnd) {
 }
 
 function startHearTrial() {
+    chooseRandomOctave();
     recallHelper.style.display = "none";
     nextMnemonic();
     selectedAnswer = null;
@@ -626,6 +634,7 @@ function confirmHearAnswer() {
 }
 
 function startRecallTrial() {
+    chooseRandomOctave();
     nextMnemonic();
     answerGrid.style.display = "none";
     recallHelper.style.display = "block";
