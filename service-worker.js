@@ -1,5 +1,5 @@
 /*
-  Mnemonic Solidifier - Service Worker v7
+  Mnemonic Solidifier - Service Worker v8
 
   - App shell works offline.
   - WAV files are network-first:
@@ -8,7 +8,7 @@
   - Safari/iOS byte-range audio requests are supported.
 */
 
-const CACHE_NAME = "mnemonic-solidifier-v7";
+const CACHE_NAME = "mnemonic-solidifier-v8";
 
 const FILES_TO_CACHE = [
   "./",
