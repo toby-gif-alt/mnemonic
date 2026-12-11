@@ -216,6 +216,15 @@ button:active { transform: scale(.97); }
 
 .listen-panel { display: none; }
 
+.recall-helper {
+    margin: 8px 0 14px;
+}
+
+.recall-helper .listen-title {
+    line-height: 1.4;
+    margin: 0 0 12px;
+}
+
 .listen-title {
     text-align: center;
     color: var(--muted);
@@ -315,6 +324,11 @@ button:active { transform: scale(.97); }
 
             <div class="answer-grid" id="answerGrid" style="display:none;"></div>
 
+            <div class="recall-helper" id="recallHelper" style="display:none;">
+                <div class="listen-title">Optional external prompts — tap any note to hear its mnemonic</div>
+                <div class="pitch-grid" id="recallPitchGrid"></div>
+            </div>
+
             <button class="primary" id="mainButton">Play Random Mnemonic</button>
             <button class="secondary" id="secondaryButton" style="display:none;">Reveal Note</button>
 
@@ -409,6 +423,8 @@ const installButton = document.getElementById("installButton");
 const installNote = document.getElementById("installNote");
 const iosHint = document.getElementById("iosHint");
 const answerGrid = document.getElementById("answerGrid");
+const recallHelper = document.getElementById("recallHelper");
+const recallPitchGrid = document.getElementById("recallPitchGrid");
 const soundSelect = document.getElementById("soundSelect");
 const sineSoundButton = document.getElementById("sineSound");
 const pianoSoundButton = document.getElementById("pianoSound");
@@ -534,6 +550,7 @@ function playFile(item, onEnd) {
 }
 
 function startHearTrial() {
+    recallHelper.style.display = "none";
     nextMnemonic();
     selectedAnswer = null;
     answerConfirmed = false;
@@ -611,6 +628,7 @@ function confirmHearAnswer() {
 function startRecallTrial() {
     nextMnemonic();
     answerGrid.style.display = "none";
+    recallHelper.style.display = "block";
 
     noteDisplay.textContent = current.note;
     instruction.textContent = "Hear the note and recall its mnemonic.";
@@ -651,6 +669,40 @@ function buildAnswerGrid() {
         button.dataset.note = item.note;
         button.onclick = () => selectHearAnswer(item, button);
         answerGrid.appendChild(button);
+    });
+}
+
+function buildRecallPitchGrid() {
+    recallPitchGrid.innerHTML = "";
+
+    NOTES.forEach(item => {
+        const button = document.createElement("button");
+        button.className = "pitch";
+        button.type = "button";
+        button.textContent = item.note;
+        button.setAttribute("aria-label", "Play " + item.note + " mnemonic");
+
+        button.onclick = () => {
+            stopAudio();
+            button.classList.add("playing");
+            statusDisplay.textContent = "Playing " + item.note + " mnemonic…";
+
+            audio = new Audio(item.file);
+            audio.onended = () => {
+                button.classList.remove("playing");
+                statusDisplay.textContent = "You can try another note or reveal the answer.";
+            };
+            audio.onerror = () => {
+                button.classList.remove("playing");
+                statusDisplay.textContent = "Couldn't play " + item.file;
+            };
+            audio.play().catch(() => {
+                button.classList.remove("playing");
+                statusDisplay.textContent = "Couldn't play " + item.file;
+            });
+        };
+
+        recallPitchGrid.appendChild(button);
     });
 }
 
@@ -699,6 +751,7 @@ function setHearMode() {
     listenPanel.style.display = "none";
     soundSelect.style.display = "flex";
     answerGrid.style.display = "none";
+    recallHelper.style.display = "none";
 
     current = null;
     selectedAnswer = null;
@@ -719,6 +772,7 @@ function setRecallMode() {
     listenPanel.style.display = "none";
     soundSelect.style.display = "flex";
     answerGrid.style.display = "none";
+    recallHelper.style.display = "none";
 
     current = null;
     noteDisplay.textContent = "—";
@@ -737,6 +791,7 @@ function setListenMode() {
     practicePanel.style.display = "none";
     listenPanel.style.display = "block";
     soundSelect.style.display = "none";
+    recallHelper.style.display = "none";
     listenStatus.textContent = "Choose a note.";
 }
 
@@ -813,6 +868,7 @@ if (isIOS && !isStandalone) {
 }
 
 buildAnswerGrid();
+buildRecallPitchGrid();
 buildListenGrid();
 refillBag();
 setHearMode();
