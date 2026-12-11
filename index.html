@@ -630,7 +630,8 @@ function startRecallTrial() {
     answerGrid.style.display = "none";
     recallHelper.style.display = "block";
 
-    noteDisplay.textContent = current.note;
+    // Keep the target note hidden while the user recalls its mnemonic.
+    noteDisplay.textContent = "?";
     instruction.textContent = "Hear the note and recall its mnemonic.";
     statusDisplay.textContent = "Recall the mnemonic before revealing it.";
 
@@ -648,6 +649,8 @@ function startRecallTrial() {
 function revealRecallMnemonic() {
     if (!current) return;
 
+    // Show the note only once the user chooses to reveal the mnemonic.
+    noteDisplay.textContent = current.note;
     statusDisplay.textContent = "Your mnemonic for " + current.note + ":";
     playFile(current, () => {
         statusDisplay.textContent = "Recall the mnemonic once more, then continue.";
