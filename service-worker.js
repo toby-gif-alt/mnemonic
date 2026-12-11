@@ -8,7 +8,7 @@
   - Safari/iOS byte-range audio requests are supported.
 */
 
-const CACHE_NAME = "mnemonic-solidifier-v10";
+const CACHE_NAME = "mnemonic-solidifier-v11";
 
 const FILES_TO_CACHE = [
   "./",
