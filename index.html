@@ -93,6 +93,75 @@ button:active { transform: scale(.97); }
     font-weight: 700;
 }
 
+.sound-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 18px;
+    color: var(--muted);
+    font-size: .9rem;
+}
+
+.sound-buttons {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--card2);
+}
+
+.sound-option {
+    padding: 8px 12px;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    font-size: .86rem;
+}
+
+.sound-option.active {
+    background: var(--accent);
+    color: #111;
+    font-weight: 750;
+}
+
+.answer-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 4px 0 14px;
+}
+
+.answer-note {
+    padding: 14px 6px;
+    border: 2px solid transparent;
+    background: var(--card2);
+    color: var(--text);
+    font-weight: 800;
+}
+
+.answer-note.selected {
+    border-color: var(--accent);
+    background: #303a52;
+}
+
+.answer-note.correct {
+    border-color: var(--success);
+    background: var(--success);
+    color: #111;
+}
+
+.answer-note.incorrect {
+    border-color: #d27c86;
+    background: #63363b;
+    color: white;
+}
+
+.answer-note:disabled {
+    cursor: default;
+    opacity: .9;
+}
+
 .display {
     min-height: 195px;
     display: flex;
@@ -229,12 +298,22 @@ button:active { transform: scale(.97); }
             <button class="mode" id="listenMode">Listen</button>
         </div>
 
+        <div class="sound-select" id="soundSelect">
+            <span>Pitch sound</span>
+            <div class="sound-buttons">
+                <button class="sound-option active" id="sineSound" type="button">Sine</button>
+                <button class="sound-option" id="pianoSound" type="button">Piano</button>
+            </div>
+        </div>
+
         <div id="practicePanel">
             <div class="display">
                 <div id="instruction">Hear the mnemonic and identify its note.</div>
                 <div id="note">?</div>
                 <div id="status">Ready.</div>
             </div>
+
+            <div class="answer-grid" id="answerGrid" style="display:none;"></div>
 
             <button class="primary" id="mainButton">Play Random Mnemonic</button>
             <button class="secondary" id="secondaryButton" style="display:none;">Reveal Note</button>
@@ -291,6 +370,26 @@ let current = null;
 let audio = null;
 let completed = [];
 let roundNumber = 1;
+let selectedAnswer = null;
+let answerConfirmed = false;
+let selectedSound = "sine";
+let audioContext = null;
+let activeToneNodes = [];
+
+const NOTE_FREQUENCIES = {
+    "C": 261.63,
+    "Db": 277.18,
+    "D": 293.66,
+    "Eb": 311.13,
+    "E": 329.63,
+    "F": 349.23,
+    "F#": 369.99,
+    "G": 392.00,
+    "G#": 415.30,
+    "A": 440.00,
+    "Bb": 466.16,
+    "B": 493.88
+};
 
 const practicePanel = document.getElementById("practicePanel");
 const listenPanel = document.getElementById("listenPanel");
@@ -309,6 +408,10 @@ const listenStatus = document.getElementById("listenStatus");
 const installButton = document.getElementById("installButton");
 const installNote = document.getElementById("installNote");
 const iosHint = document.getElementById("iosHint");
+const answerGrid = document.getElementById("answerGrid");
+const soundSelect = document.getElementById("soundSelect");
+const sineSoundButton = document.getElementById("sineSound");
+const pianoSoundButton = document.getElementById("pianoSound");
 
 function shuffle(array) {
     const a = [...array];
@@ -350,8 +453,70 @@ function stopAudio() {
     if (audio) {
         audio.pause();
         audio.currentTime = 0;
+        audio = null;
     }
+
+    activeToneNodes.forEach(node => {
+        try { node.stop(); } catch (error) {}
+    });
+    activeToneNodes = [];
+
     document.querySelectorAll(".pitch").forEach(el => el.classList.remove("playing"));
+}
+
+async function playPitch(note) {
+    stopAudio();
+
+    const frequency = NOTE_FREQUENCIES[note];
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+
+    if (!frequency || !AudioContextClass) {
+        statusDisplay.textContent = "Pitch playback is not supported on this browser.";
+        return;
+    }
+
+    if (!audioContext) audioContext = new AudioContextClass();
+
+    try {
+        if (audioContext.state === "suspended") await audioContext.resume();
+    } catch (error) {
+        statusDisplay.textContent = "Tap the pitch button again to enable audio.";
+        return;
+    }
+
+    const now = audioContext.currentTime;
+    const partials = selectedSound === "sine"
+        ? [{ ratio: 1, level: 0.20, decay: 1.05 }]
+        : [
+            { ratio: 1.000, level: 0.17, decay: 1.55 },
+            { ratio: 2.003, level: 0.075, decay: 0.92 },
+            { ratio: 3.011, level: 0.038, decay: 0.66 },
+            { ratio: 4.045, level: 0.020, decay: 0.48 },
+            { ratio: 5.090, level: 0.010, decay: 0.34 },
+            { ratio: 6.150, level: 0.006, decay: 0.25 }
+        ];
+
+    partials.forEach(partial => {
+        const oscillator = audioContext.createOscillator();
+        const envelope = audioContext.createGain();
+
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(frequency * partial.ratio, now);
+
+        envelope.gain.setValueAtTime(0.0001, now);
+        envelope.gain.exponentialRampToValueAtTime(partial.level, now + 0.012);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, now + partial.decay);
+
+        oscillator.connect(envelope);
+        envelope.connect(audioContext.destination);
+        oscillator.start(now);
+        oscillator.stop(now + partial.decay + 0.04);
+
+        activeToneNodes.push(oscillator);
+        oscillator.onended = () => {
+            activeToneNodes = activeToneNodes.filter(node => node !== oscillator);
+        };
+    });
 }
 
 function playFile(item, onEnd) {
@@ -370,53 +535,122 @@ function playFile(item, onEnd) {
 
 function startHearTrial() {
     nextMnemonic();
+    selectedAnswer = null;
+    answerConfirmed = false;
+
     noteDisplay.textContent = "?";
-    instruction.textContent = "Hear the mnemonic. What note does it belong to?";
+    instruction.textContent = "Listen to the mnemonic, then choose its note.";
     statusDisplay.textContent = "Listening…";
-    mainButton.textContent = "Play Again";
-    mainButton.onclick = () => playFile(current, () => {
-        statusDisplay.textContent = "Recall the note, then reveal it.";
+    answerGrid.style.display = "grid";
+
+    answerGrid.querySelectorAll(".answer-note").forEach(button => {
+        button.classList.remove("selected", "correct", "incorrect");
+        button.disabled = false;
     });
 
-    secondaryButton.style.display = "block";
-    secondaryButton.textContent = "Reveal Note";
-    secondaryButton.onclick = revealHearAnswer;
+    mainButton.textContent = "Play Mnemonic Again";
+    mainButton.onclick = () => playFile(current, () => {
+        statusDisplay.textContent = "Choose the note you heard.";
+    });
+
+    secondaryButton.style.display = "none";
+    secondaryButton.textContent = "Confirm";
+    secondaryButton.disabled = false;
+    secondaryButton.onclick = confirmHearAnswer;
 
     playFile(current, () => {
-        statusDisplay.textContent = "Recall the note, then reveal it.";
+        statusDisplay.textContent = "Choose the note you heard.";
     });
 }
 
-function revealHearAnswer() {
-    if (!current) return;
-    noteDisplay.textContent = current.note;
-    statusDisplay.textContent = current.note;
+function selectHearAnswer(item, button) {
+    if (!current || answerConfirmed) return;
+
+    selectedAnswer = item;
+    answerGrid.querySelectorAll(".answer-note").forEach(noteButton => {
+        noteButton.classList.toggle("selected", noteButton === button);
+    });
+
+    noteDisplay.textContent = item.note;
+    statusDisplay.textContent = item.note + " selected. Listen to the pitch, then confirm.";
+    secondaryButton.style.display = "block";
+    secondaryButton.textContent = "Confirm";
+    secondaryButton.disabled = false;
+
+    // Hearing the chosen pitch lets you compare it with your internal note.
+    playPitch(item.note);
+}
+
+function confirmHearAnswer() {
+    if (!current || !selectedAnswer || answerConfirmed) return;
+
+    answerConfirmed = true;
     completeCurrent();
 
+    const isCorrect = selectedAnswer.note === current.note;
+    noteDisplay.textContent = current.note;
+    statusDisplay.textContent = isCorrect
+        ? "Correct — " + current.note + "!"
+        : "Not quite — the answer was " + current.note + ".";
+
+    answerGrid.querySelectorAll(".answer-note").forEach(button => {
+        const note = button.dataset.note;
+        button.disabled = true;
+        if (note === current.note) button.classList.add("correct");
+        if (note === selectedAnswer.note && !isCorrect) button.classList.add("incorrect");
+    });
+
+    // Finish by sounding the correct pitch as feedback.
+    playPitch(current.note);
+
     secondaryButton.textContent = "Next Mnemonic";
+    secondaryButton.disabled = false;
     secondaryButton.onclick = startHearTrial;
 }
 
 function startRecallTrial() {
     nextMnemonic();
+    answerGrid.style.display = "none";
+
     noteDisplay.textContent = current.note;
-    instruction.textContent = "Hear your mnemonic internally before checking.";
-    statusDisplay.textContent = "When ready, play the mnemonic.";
-    mainButton.textContent = "Play Mnemonic";
-    mainButton.onclick = checkRecall;
-    secondaryButton.style.display = "none";
+    instruction.textContent = "Hear the note and recall its mnemonic.";
+    statusDisplay.textContent = "Recall the mnemonic before revealing it.";
+
+    mainButton.textContent = "Play Note Again";
+    mainButton.onclick = () => playPitch(current.note);
+
+    secondaryButton.style.display = "block";
+    secondaryButton.disabled = false;
+    secondaryButton.textContent = "Reveal Mnemonic";
+    secondaryButton.onclick = revealRecallMnemonic;
+
+    playPitch(current.note);
 }
 
-function checkRecall() {
+function revealRecallMnemonic() {
     if (!current) return;
 
-    statusDisplay.textContent = "Listening…";
+    statusDisplay.textContent = "Your mnemonic for " + current.note + ":";
     playFile(current, () => {
-        statusDisplay.textContent = "Compare it with what you heard internally.";
-        completeCurrent();
-        secondaryButton.style.display = "block";
-        secondaryButton.textContent = "Next Note";
-        secondaryButton.onclick = startRecallTrial;
+        statusDisplay.textContent = "Recall the mnemonic once more, then continue.";
+    });
+    completeCurrent();
+
+    secondaryButton.textContent = "Next Note";
+    secondaryButton.onclick = startRecallTrial;
+}
+
+function buildAnswerGrid() {
+    answerGrid.innerHTML = "";
+
+    NOTES.forEach(item => {
+        const button = document.createElement("button");
+        button.className = "answer-note";
+        button.type = "button";
+        button.textContent = item.note;
+        button.dataset.note = item.note;
+        button.onclick = () => selectHearAnswer(item, button);
+        answerGrid.appendChild(button);
     });
 }
 
@@ -463,8 +697,11 @@ function setHearMode() {
 
     practicePanel.style.display = "block";
     listenPanel.style.display = "none";
+    soundSelect.style.display = "flex";
+    answerGrid.style.display = "none";
 
     current = null;
+    selectedAnswer = null;
     noteDisplay.textContent = "?";
     instruction.textContent = "Hear the mnemonic and identify its note.";
     statusDisplay.textContent = "Ready.";
@@ -480,10 +717,12 @@ function setRecallMode() {
 
     practicePanel.style.display = "block";
     listenPanel.style.display = "none";
+    soundSelect.style.display = "flex";
+    answerGrid.style.display = "none";
 
     current = null;
     noteDisplay.textContent = "—";
-    instruction.textContent = "See a note and recall its mnemonic internally.";
+    instruction.textContent = "Hear a note and recall its mnemonic.";
     statusDisplay.textContent = "Ready.";
     mainButton.textContent = "Give Me a Note";
     mainButton.onclick = startRecallTrial;
@@ -497,12 +736,25 @@ function setListenMode() {
 
     practicePanel.style.display = "none";
     listenPanel.style.display = "block";
+    soundSelect.style.display = "none";
     listenStatus.textContent = "Choose a note.";
 }
 
 hearModeButton.onclick = setHearMode;
 recallModeButton.onclick = setRecallMode;
 listenModeButton.onclick = setListenMode;
+
+sineSoundButton.onclick = () => {
+    selectedSound = "sine";
+    sineSoundButton.classList.add("active");
+    pianoSoundButton.classList.remove("active");
+};
+
+pianoSoundButton.onclick = () => {
+    selectedSound = "piano";
+    pianoSoundButton.classList.add("active");
+    sineSoundButton.classList.remove("active");
+};
 
 /* Register service worker */
 if ("serviceWorker" in navigator) {
@@ -560,6 +812,7 @@ if (isIOS && !isStandalone) {
     iosHint.style.display = "block";
 }
 
+buildAnswerGrid();
 buildListenGrid();
 refillBag();
 setHearMode();
